@@ -21,7 +21,7 @@ public class Constants {
             .forwardZeroPowerAcceleration(-31.155236495923234)
             .lateralZeroPowerAcceleration(-42.0776762539527)
             .translationalPIDFCoefficients(new PIDFCoefficients(0.07, 0, 0.01, 0.025))
-            .headingPIDFCoefficients(new PIDFCoefficients(0.25, 0, 0.001, 0.03))
+            .headingPIDFCoefficients(new PIDFCoefficients(0.325, 0, 0.001, 0.03))
             .drivePIDFCoefficients(new FilteredPIDFCoefficients(0.02, 0, 0.0025, 0.6, 0.0001))
             .centripetalScaling(0.0005);
 
