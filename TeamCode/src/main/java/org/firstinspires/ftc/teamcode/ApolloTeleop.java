@@ -1,7 +1,7 @@
-package org.firstinspires.ftc.teamcode.pedroPathing;
+package org.firstinspires.ftc.teamcode;
 
-import com.qualcomm.hardware.limelightvision.LLResult;
-import com.qualcomm.hardware.limelightvision.Limelight3A;
+import static com.qualcomm.robotcore.hardware.DcMotor.ZeroPowerBehavior.BRAKE;
+
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.CRServo;
@@ -26,12 +26,12 @@ import com.qualcomm.robotcore.util.ElapsedTime;
  * we will also need to adjust the "PIDF" coefficients with some that are a better fit for our application.
  */
 
-@TeleOp(name = "RedStarterBotTeleop", group = "StarterBot")
+@TeleOp(name = "ApolloTeleop", group = "Apollo")
 //@Disabled
-public class RedStarterBotTeleop extends OpMode {
-    final double FEED_TIME_SECONDS = 0.22; //The feeder servos run this long when a shot is requested.
+public class ApolloTeleop extends OpMode {
+    final double FEED_TIME_SECONDS = 0.15; //The feeder servos run this long when a shot is requested.
     final double STOP_SPEED = 0.0; //We send this power to the servos when we want them to stop.
-    final double FULL_SPEED = -1.0;
+    final double FULL_SPEED = 1.0;
 
     /*
      * When we control our launcher motor, we are using encoders. These allow the control system
@@ -40,13 +40,14 @@ public class RedStarterBotTeleop extends OpMode {
      * at. The minimum velocity is a threshold for determining when to fire.
      */
 
-    final double FAST_LAUNCHER_TARGET_VELOCITY = 1785;
-    final double FAST_LAUNCHER_MIN_VELOCITY = 1775;
-    final double SLOW_LAUNCHER_TARGET_VELOCITY = 1520;
-    final double SLOW_LAUNCHER_MIN_VELOCITY = 1510;
-    double LAUNCHER_TARGET_VELOCITY = 1520;
-    double LAUNCHER_MIN_VELOCITY = 1510;
-    boolean CLOSE_MODE = true;
+    final double FAST_LAUNCHER_TARGET_VELOCITY = 2275;
+    final double FAST_LAUNCHER_MIN_VELOCITY = 2190;
+    final double SLOW_LAUNCHER_TARGET_VELOCITY = 1825;
+    final double SLOW_LAUNCHER_MIN_VELOCITY = 1700;
+    double LAUNCHER_TARGET_VELOCITY = 1725;
+    double LAUNCHER_MIN_VELOCITY = 1700;
+
+    double INTAKE_TARGET_VELOCITY = 40;
 
     // Declare OpMode members.
     private DcMotor fl_Wheel = null;
@@ -57,9 +58,6 @@ public class RedStarterBotTeleop extends OpMode {
     private DcMotorEx intake_motor = null;
     private CRServo left_servo = null;
     private CRServo right_servo = null;
-    private Limelight3A limelight = null;
-
-
 
     ElapsedTime feederTimer = new ElapsedTime();
 
@@ -113,11 +111,6 @@ public class RedStarterBotTeleop extends OpMode {
         left_servo = hardwareMap.get(CRServo.class, "left_servo");
         right_servo = hardwareMap.get(CRServo.class, "right_servo");
 
-        limelight = hardwareMap.get(Limelight3A.class, "limelight");
-        telemetry.setMsTransmissionInterval(11);
-        limelight.pipelineSwitch(1);
-        limelight.start();
-
         /*
          * To drive forward, most robots need the motor on one side to be reversed,
          * because the axles point in opposite directions. Pushing the left stick forward
@@ -127,8 +120,8 @@ public class RedStarterBotTeleop extends OpMode {
          */
         fr_Wheel.setDirection(DcMotor.Direction.FORWARD);
         fl_Wheel.setDirection(DcMotor.Direction.REVERSE);
-        br_Wheel.setDirection(DcMotor.Direction.FORWARD);
-        bl_Wheel.setDirection(DcMotor.Direction.REVERSE);
+        br_Wheel.setDirection(DcMotor.Direction.REVERSE);
+        bl_Wheel.setDirection(DcMotor.Direction.FORWARD);
 
         /*
          * Here we set our launcher to the RUN_USING_ENCODER runmode.
@@ -164,7 +157,7 @@ public class RedStarterBotTeleop extends OpMode {
          * Much like our drivetrain motors, we set the left feeder servo to reverse so that they
          * both work to feed the ball into the robot.
          */
-        left_servo.setDirection(DcMotorSimple.Direction.REVERSE);
+        right_servo.setDirection(DcMotorSimple.Direction.REVERSE);
 
         /*
          * Tell the driver that initialization is complete.
@@ -206,87 +199,20 @@ public class RedStarterBotTeleop extends OpMode {
          * Here we give the user control of the speed of the launcher motor without automatically
          * queuing a shot.
          */
-
-
-        if (gamepad2.dpad_down || gamepad1.dpad_down) {
-            LAUNCHER_TARGET_VELOCITY = SLOW_LAUNCHER_TARGET_VELOCITY;
-            LAUNCHER_MIN_VELOCITY = SLOW_LAUNCHER_MIN_VELOCITY;
-            CLOSE_MODE = true;
-        }
-        if (gamepad2.dpad_up || gamepad1.dpad_up) {
+        if (gamepad2.dpad_up) {
             LAUNCHER_TARGET_VELOCITY = FAST_LAUNCHER_TARGET_VELOCITY;
             LAUNCHER_MIN_VELOCITY = FAST_LAUNCHER_MIN_VELOCITY;
-            CLOSE_MODE = false;
+        } else if (gamepad2.dpad_down) {
+            LAUNCHER_TARGET_VELOCITY = SLOW_LAUNCHER_TARGET_VELOCITY;
+            LAUNCHER_MIN_VELOCITY = SLOW_LAUNCHER_MIN_VELOCITY;
         }
 
 
-
-
-        LLResult result = limelight.getLatestResult();
-        if (result != null && result.isValid()) {
-            double tx = result.getTx(); // How far left or right the target is (degrees)
-            double ty = result.getTy(); // How far up or down the target is (degrees)
-            double ta = result.getTa(); // How big the target looks (0%-100% of the image)
-
-            telemetry.addData("Target X", tx);
-            telemetry.addData("Target Y", ty);
-            telemetry.addData("Target Area", ta);
-        } else {
-            telemetry.addData("Limelight", "No Targets");
-        }
-
-        double ty = result.getTy();
-        double tx = result.getTx();
-        double limelight_turn = 0;
-        double limelight_move = 0;
-
-
-
-        if (CLOSE_MODE == true) {
-            if (gamepad1.y) {
-                if (ty > 10.61) {
-                    limelight_move = 0.15;
-                } else if (ty < 10.61) {
-                    limelight_move = -0.15;
-                }
-            }
-            if (gamepad1.x) {
-                if (tx > -7.49) {
-                    limelight_turn = 0.25;
-                } else if (tx < -7.49) {
-                    limelight_turn = -0.25;
-                }
-            }
-        } else if (CLOSE_MODE == false) {
-            if (gamepad1.y) {
-                if (ty > 4.13) {
-                    limelight_move = 0.15;
-                } else if (ty < 4.13) {
-                    limelight_move = -0.15;
-                }
-            }
-            if (gamepad1.x) {
-                if (tx > -6.01) {
-                    limelight_turn = 0.25;
-                } else if (tx < -6.01) {
-                    limelight_turn = -0.25;
-                }
-            }
-        }
-
-        telemetry.addData("CLOSE MODE", CLOSE_MODE);
-
-
-
-
-
-
-
-
-        if (gamepad2.b || gamepad1.b) { // stop flywheel
+        if (gamepad2.b) { // stop flywheel
+            launchState = LaunchState.IDLE;
             launch_motor.setVelocity(STOP_SPEED);
         }
-        if (gamepad2.a || gamepad1.a) { // stop intake motor
+        if (gamepad2.a) { // stop intake motor
             intake_motor.setVelocity(STOP_SPEED);
         }
 
@@ -295,28 +221,39 @@ public class RedStarterBotTeleop extends OpMode {
 
         // test running intake motor
         if(gamepad2.y) { // out
-            intake_motor.setPower(0.5);
+            intake_motor.setVelocity(INTAKE_TARGET_VELOCITY);
         }
         if(gamepad2.x) { // in
-            intake_motor.setPower(-0.5);
+            intake_motor.setVelocity(-1 * INTAKE_TARGET_VELOCITY);
         }
 
         /*
          * Now we call our "Launch" function.
          */
 
-        launch(gamepad2.rightBumperWasPressed() || gamepad1.rightBumperWasPressed());
+        launch(gamepad2.rightBumperWasPressed());
+
+        if(gamepad2.leftBumperWasPressed()) {
+            launch_motor.setPower(-0.15);
+            left_servo.setPower(-0.15);
+            right_servo.setPower(-0.15);
+        }
+        if(gamepad2.leftBumperWasReleased()) {
+            launch_motor.setPower(0);
+            left_servo.setPower(0);
+            right_servo.setPower(0);
+        }
 
         // wheel movement
-        double left_x = gamepad1.left_stick_x;
-        double left_y = gamepad1.left_stick_y + limelight_move;
-        double joystick_turn = gamepad1.right_stick_x + limelight_turn;
+        double left_x = gamepad1.right_stick_x;
+        double left_y = gamepad1.left_stick_y;
+        double joystick_turn = gamepad1.left_stick_x;
         if (gamepad1.left_stick_button) {
-            left_x = (gamepad1.left_stick_x / 2);
+            left_x = (gamepad1.right_stick_x / 2);
             left_y = (gamepad1.left_stick_y / 2);
         }
         if (gamepad1.right_stick_button) {
-            joystick_turn = (gamepad1.right_stick_x / 2);
+            joystick_turn = (gamepad1.left_stick_x / 4);
         }
 
         double joystick_direction = (-1 * Math.atan2(left_y, left_x)) + (Math.PI / 2);
@@ -324,7 +261,7 @@ public class RedStarterBotTeleop extends OpMode {
 
         double left_x2 = gamepad2.left_stick_x / 2;
         double left_y2 = gamepad2.left_stick_y / 2;
-        double joystick_turn2 = gamepad2.right_stick_x / 2;
+        double joystick_turn2 = gamepad2.right_stick_x / 4;
         double joystick_direction2 = -1 * Math.atan2(left_y2, left_x2) / 2;
         double joystick_magnitude2 = Math.sqrt((left_x2 * left_x2) + (left_y2 * left_y2)) / 2;
 
@@ -340,6 +277,7 @@ public class RedStarterBotTeleop extends OpMode {
         telemetry.addData("State", launchState);
         telemetry.addData("Motors", "left (%.2f), right (%.2f)", leftPower, rightPower);
         telemetry.addData("motorSpeed", launch_motor.getVelocity());
+        telemetry.addData("RPM attempting to be reached", LAUNCHER_MIN_VELOCITY);
         telemetry.addData("did the code push? ", "yes!");
 
         telemetry.update();

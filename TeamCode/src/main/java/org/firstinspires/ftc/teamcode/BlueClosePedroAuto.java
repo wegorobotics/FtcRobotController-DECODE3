@@ -36,9 +36,12 @@ public class BlueClosePedroAuto extends OpMode {
     final double LAUNCHER_TARGET_VELOCITY = 1490;
     final double LAUNCHER_MIN_VELOCITY = 1480;
 
+    final double INTAKE_TARGET_VELOCITY = 40;
+
     final double FEED_TIME = 0.22;
     final double TIME_BETWEEN_SHOTS = 1;
 
+    private DcMotorEx intake_motor = null;
     private DcMotorEx launch_motor = null;
     private CRServo left_servo = null;
     private CRServo right_servo = null;
@@ -155,12 +158,14 @@ public class BlueClosePedroAuto extends OpMode {
                 }
             case DRIVE_TURNPOS_PICKUPPOS:
                 if (!follower.isBusy()) {
+                    intake_motor.setVelocity(INTAKE_TARGET_VELOCITY);
                     follower.followPath(driveTurnPosPickupPos, 0.3, true);
                     pathState = PathState.DRIVE_PICKUPPOS_SHOOTPOS;
                     break;
                 }
             case DRIVE_PICKUPPOS_SHOOTPOS:
                 if (!follower.isBusy()) {
+                    intake_motor.setVelocity(0);
                     follower.followPath(drivePickupPosShootPos, 0.9, true);
                     shotsToFire = 3;
                     secondTime = true;
@@ -175,12 +180,14 @@ public class BlueClosePedroAuto extends OpMode {
                 }
             case DRIVE_TURNPOS2_PICKUPPOS2:
                 if (!follower.isBusy()) {
+                    intake_motor.setVelocity(INTAKE_TARGET_VELOCITY);
                     follower.followPath(driveTurnPos2PickupPos2, 0.3, true);
                     pathState = PathState.DRIVE_PICKUPPOS2_SHOOTPOS;
                     break;
                 }
             case DRIVE_PICKUPPOS2_SHOOTPOS:
                 if (!follower.isBusy()) {
+                    intake_motor.setVelocity(0);
                     follower.followPath(drivePickupPos2ShootPos, 0.8, true);
                     shotsToFire = 3;
                     thirdTime = true;
@@ -193,7 +200,7 @@ public class BlueClosePedroAuto extends OpMode {
                     break;
                 }
             default:
-                telemetry.addLine("No State Commanded");
+                telemetry.addLine("No Command");
                 break;
         }
     }
@@ -261,6 +268,7 @@ public class BlueClosePedroAuto extends OpMode {
 
         launchState = LaunchState.IDLE;
 
+        intake_motor = hardwareMap.get(DcMotorEx.class, "intake_motor");
         launch_motor = hardwareMap.get(DcMotorEx.class, "launch_motor");
         left_servo = hardwareMap.get(CRServo.class, "left_servo");
         right_servo = hardwareMap.get(CRServo.class, "right_servo");
@@ -270,8 +278,10 @@ public class BlueClosePedroAuto extends OpMode {
 
         right_servo.setDirection(DcMotorSimple.Direction.REVERSE);
         launch_motor.setDirection(DcMotorEx.Direction.REVERSE);
+        intake_motor.setDirection(DcMotorEx.Direction.REVERSE);
 
         launch_motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        intake_motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
         right_servo.setPower(0);
         left_servo.setPower(0);
