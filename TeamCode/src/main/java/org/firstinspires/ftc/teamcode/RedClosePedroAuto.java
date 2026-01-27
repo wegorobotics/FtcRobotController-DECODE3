@@ -21,6 +21,7 @@ import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 public class RedClosePedroAuto extends OpMode {
 
     int shotsToFire = 3;
+
     boolean secondTime = false;
     boolean thirdTime = false;
 
