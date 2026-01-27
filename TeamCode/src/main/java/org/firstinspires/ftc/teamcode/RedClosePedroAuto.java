@@ -20,6 +20,7 @@ import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 @Autonomous(name="RedClosePedroAuto")
 public class RedClosePedroAuto extends OpMode {
 
+
     int shotsToFire = 3;
 
     boolean secondTime = false;
