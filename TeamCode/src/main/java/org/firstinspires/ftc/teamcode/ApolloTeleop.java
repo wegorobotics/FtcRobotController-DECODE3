@@ -10,6 +10,9 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.util.ElapsedTime;
+import com.qualcomm.hardware.limelightvision.LLResult;
+import com.qualcomm.hardware.limelightvision.Limelight3A;
+
 
 /*
  * This file includes a teleop (driver-controlled) file for the goBILDA® StarterBot for the
@@ -29,7 +32,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 @TeleOp(name = "ApolloTeleop", group = "Apollo")
 //@Disabled
 public class ApolloTeleop extends OpMode {
-    final double FEED_TIME_SECONDS = 0.15; //The feeder servos run this long when a shot is requested.
+    final double FEED_TIME_SECONDS = 1; //The feeder servos run this long when a shot is requested.
     final double STOP_SPEED = 0.0; //We send this power to the servos when we want them to stop.
     final double FULL_SPEED = 1.0;
 
@@ -40,14 +43,14 @@ public class ApolloTeleop extends OpMode {
      * at. The minimum velocity is a threshold for determining when to fire.
      */
 
-    final double FAST_LAUNCHER_TARGET_VELOCITY = 2275;
-    final double FAST_LAUNCHER_MIN_VELOCITY = 2190;
-    final double SLOW_LAUNCHER_TARGET_VELOCITY = 1825;
-    final double SLOW_LAUNCHER_MIN_VELOCITY = 1700;
-    double LAUNCHER_TARGET_VELOCITY = 1725;
-    double LAUNCHER_MIN_VELOCITY = 1700;
+    final double FAST_LAUNCHER_TARGET_VELOCITY = 2060;
+    final double FAST_LAUNCHER_MIN_VELOCITY = 2050;
+    final double SLOW_LAUNCHER_TARGET_VELOCITY = 1785;
+    final double SLOW_LAUNCHER_MIN_VELOCITY = 1775;
+    double LAUNCHER_TARGET_VELOCITY = 1785;
+    double LAUNCHER_MIN_VELOCITY = 1775;
 
-    double INTAKE_TARGET_VELOCITY = 40;
+    double INTAKE_TARGET_VELOCITY = 1500;
 
     // Declare OpMode members.
     private DcMotor fl_Wheel = null;
@@ -56,8 +59,8 @@ public class ApolloTeleop extends OpMode {
     private DcMotor br_Wheel = null;
     private DcMotorEx launch_motor = null;
     private DcMotorEx intake_motor = null;
-    private CRServo left_servo = null;
-    private CRServo right_servo = null;
+    private CRServo feed_servo = null;
+    private Limelight3A limelight = null;
 
     ElapsedTime feederTimer = new ElapsedTime();
 
@@ -86,6 +89,9 @@ public class ApolloTeleop extends OpMode {
 
     private LaunchState launchState;
 
+    boolean CLOSE_MODE = true;
+
+
     // Setup a variable for each drive wheel to save power level for telemetry
     double leftPower;
     double rightPower;
@@ -108,8 +114,11 @@ public class ApolloTeleop extends OpMode {
         br_Wheel = hardwareMap.get(DcMotor.class, "br_motor");
         launch_motor = hardwareMap.get(DcMotorEx.class, "launch_motor");
         intake_motor = hardwareMap.get(DcMotorEx.class, "intake_motor");
-        left_servo = hardwareMap.get(CRServo.class, "left_servo");
-        right_servo = hardwareMap.get(CRServo.class, "right_servo");
+        feed_servo = hardwareMap.get(CRServo.class, "feed_servo");
+        limelight = hardwareMap.get(Limelight3A.class, "limelight");
+        telemetry.setMsTransmissionInterval(11);
+        limelight.pipelineSwitch(0);
+        limelight.start();
 
         /*
          * To drive forward, most robots need the motor on one side to be reversed,
@@ -131,7 +140,7 @@ public class ApolloTeleop extends OpMode {
          * through any wiring.
          */
         launch_motor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        launch_motor.setDirection(DcMotor.Direction.REVERSE);
+        launch_motor.setDirection(DcMotor.Direction.FORWARD);
 
         /*
          * Setting zeroPowerBehavior to BRAKE enables a "brake mode". This causes the motor to
@@ -148,8 +157,7 @@ public class ApolloTeleop extends OpMode {
         /*
          * set Feeders to an initial value to initialize the servo controller
          */
-        left_servo.setPower(STOP_SPEED);
-        right_servo.setPower(STOP_SPEED);
+        feed_servo.setPower(STOP_SPEED);
 
         launch_motor.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, new PIDFCoefficients(300, 0, 0, 10));
 
@@ -157,7 +165,7 @@ public class ApolloTeleop extends OpMode {
          * Much like our drivetrain motors, we set the left feeder servo to reverse so that they
          * both work to feed the ball into the robot.
          */
-        right_servo.setDirection(DcMotorSimple.Direction.REVERSE);
+        feed_servo.setDirection(DcMotorSimple.Direction.REVERSE);
 
         /*
          * Tell the driver that initialization is complete.
@@ -211,6 +219,7 @@ public class ApolloTeleop extends OpMode {
         if (gamepad2.b) { // stop flywheel
             launchState = LaunchState.IDLE;
             launch_motor.setVelocity(STOP_SPEED);
+            feed_servo.setPower(STOP_SPEED);
         }
         if (gamepad2.a) { // stop intake motor
             intake_motor.setVelocity(STOP_SPEED);
@@ -220,10 +229,10 @@ public class ApolloTeleop extends OpMode {
         telemetry.addData("launchmotor", launch_Position);
 
         // test running intake motor
-        if(gamepad2.y) { // out
+        if (gamepad2.y) { // out
             intake_motor.setVelocity(INTAKE_TARGET_VELOCITY);
         }
-        if(gamepad2.x) { // in
+        if (gamepad2.x) { // in
             intake_motor.setVelocity(-1 * INTAKE_TARGET_VELOCITY);
         }
 
@@ -231,17 +240,16 @@ public class ApolloTeleop extends OpMode {
          * Now we call our "Launch" function.
          */
 
+
         launch(gamepad2.rightBumperWasPressed());
 
-        if(gamepad2.leftBumperWasPressed()) {
-            launch_motor.setPower(-0.15);
-            left_servo.setPower(-0.15);
-            right_servo.setPower(-0.15);
+        if (gamepad2.leftBumperWasPressed()) {
+            launch_motor.setPower(-0.05);
+            feed_servo.setPower(-0.15);
         }
-        if(gamepad2.leftBumperWasReleased()) {
+        if (gamepad2.leftBumperWasReleased()) {
             launch_motor.setPower(0);
-            left_servo.setPower(0);
-            right_servo.setPower(0);
+            feed_servo.setPower(0);
         }
 
         // wheel movement
@@ -266,13 +274,63 @@ public class ApolloTeleop extends OpMode {
         double joystick_magnitude2 = Math.sqrt((left_x2 * left_x2) + (left_y2 * left_y2)) / 2;
 
         fr_Wheel.setPower(-1 * Math.sin((joystick_direction + joystick_direction2) + (0.25 * Math.PI)) * (joystick_magnitude + joystick_magnitude2) - (joystick_turn + joystick_turn2) / 2);
-        br_Wheel.setPower(1 * Math.sin((joystick_direction + joystick_direction2) - (0.25 * Math.PI)) * (joystick_magnitude + joystick_magnitude2) - (joystick_turn + joystick_turn2) / 2);
+        br_Wheel.setPower(1 * Math.sin((joystick_direction + joystick_direction2) + (0.25 * Math.PI)) * (joystick_magnitude + joystick_magnitude2) - (joystick_turn + joystick_turn2) / 2);
         fl_Wheel.setPower(1 * Math.sin((joystick_direction + joystick_direction2) - (0.25 * Math.PI)) * (joystick_magnitude + joystick_magnitude2) + (joystick_turn + joystick_turn2) / 2);
-        bl_Wheel.setPower(-1 * Math.sin((joystick_direction + joystick_direction2) + (0.25 * Math.PI)) * (joystick_magnitude + joystick_magnitude2) + (joystick_turn + joystick_turn2) / 2);
+        bl_Wheel.setPower(-1 * Math.sin((joystick_direction + joystick_direction2) - (0.25 * Math.PI)) * (joystick_magnitude + joystick_magnitude2) + (joystick_turn + joystick_turn2) / 2);
 
         /*
          * Show the state and motor powers
          */
+
+        LLResult result = limelight.getLatestResult();
+        if (result != null && result.isValid()) {
+            double tx = result.getTx(); // How far left or right the target is (degrees)
+            double ty = result.getTy(); // How far up or down the target is (degrees)
+            double ta = result.getTa(); // How big the target looks (0%-100% of the image)
+
+            telemetry.addData("Target X", tx);
+            telemetry.addData("Target Y", ty);
+            telemetry.addData("Target Area", ta);
+        } else {
+            telemetry.addData("Limelight", "No Targets");
+        }
+
+        double ty = result.getTy();
+        double tx = result.getTx();
+        double limelight_turn = 0;
+        double limelight_move = 0;
+
+        if (CLOSE_MODE == true) {
+            if (gamepad1.y) {
+                if (ty > 11.18) {
+                    limelight_move = 0.15;
+                } else if (ty < 11.18) {
+                    limelight_move = -0.15;
+                }
+            }
+            if (gamepad1.x) {
+                if (tx > -0.39) {
+                    limelight_turn = 0.25;
+                } else if (tx < -0.39) {
+                    limelight_turn = -0.25;
+                }
+            }
+        } else if (CLOSE_MODE == false) {
+            if (gamepad1.y) {
+                if (ty > 3.95) {
+                    limelight_move = 0.15;
+                } else if (ty < 3.95) {
+                    limelight_move = -0.15;
+                }
+            }
+            if (gamepad1.x) {
+                if (tx > -0.62) {
+                    limelight_turn = 0.25;
+                } else if (tx < -0.62) {
+                    limelight_turn = -0.25;
+                }
+            }
+        }
 
         telemetry.addData("State", launchState);
         telemetry.addData("Motors", "left (%.2f), right (%.2f)", leftPower, rightPower);
@@ -282,14 +340,15 @@ public class ApolloTeleop extends OpMode {
 
         telemetry.update();
 
+
     }
 
     /*
      * Code to run ONCE after the driver hits STOP
      */
-    @Override
-    public void stop() {
-    }
+    //@Override
+    //public void stop () {
+    //}
 
     /*
     void arcadeDrive(double forward, double rotate) {
@@ -316,19 +375,19 @@ public class ApolloTeleop extends OpMode {
                 break;
             case LAUNCH:
                 telemetry.addData("made it to servo code?", "yes");
-                left_servo.setPower(FULL_SPEED);
-                right_servo.setPower(FULL_SPEED);
+                feed_servo.setPower(FULL_SPEED);
                 feederTimer.reset();
                 launchState = LaunchState.LAUNCHING;
                 break;
             case LAUNCHING:
                 if (feederTimer.seconds() > FEED_TIME_SECONDS) {
                     launchState = LaunchState.IDLE;
-                    left_servo.setPower(STOP_SPEED);
-                    right_servo.setPower(STOP_SPEED);
+                    feed_servo.setPower(STOP_SPEED);
                 }
                 break;
         }
         //telemetry.update();
     }
+
+
 }
